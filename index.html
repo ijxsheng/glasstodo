@@ -8,6 +8,32 @@
     <link rel="manifest" href="%BASE_URL%manifest.webmanifest" />
     <link rel="icon" type="image/png" href="%BASE_URL%icon-192.png" />
     <link rel="apple-touch-icon" href="%BASE_URL%icon-192.png" />
+    <style>
+      #app:empty::before, #app > a { display: block; text-align: center; margin-top: 20vh; color: #4b6480; font: 16px system-ui; }
+      #app:empty::before { content: "GlassTodo …"; }
+    </style>
+    <script>
+      // This must run independently of the app bundle, including when its URL returns 404.
+      window.addEventListener('load', () => {
+        const app = document.getElementById('app');
+        const url = new URL(location.href);
+        const retry = url.searchParams.has('gt-retry');
+        url.searchParams.delete('gt-retry');
+        if (app.childElementCount) {
+          if (retry) history.replaceState(history.state, '', url);
+          return;
+        }
+        if (!retry && navigator.onLine) {
+          url.searchParams.set('gt-retry', Date.now());
+          location.replace(url);
+          return;
+        }
+        const link = document.createElement('a');
+        link.href = url.href;
+        link.textContent = navigator.language.startsWith('zh') ? '重新加载 GlassTodo' : 'Reload GlassTodo';
+        app.append(link);
+      }, { once: true });
+    </script>
   </head>
   <body>
     <main id="app"></main>

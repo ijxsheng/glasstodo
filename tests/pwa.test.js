@@ -4,10 +4,13 @@ import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 import {pwaBuild} from '../scripts/pwa-build.js';
 
-function worker({failInstall=false,varyOrigin=false}={}) {
+function worker({failInstall=false,varyOrigin=false,entry='<script src="./assets/app.js"></script>'}={}) {
   const handlers={},deleted=[],saved=[];
-  const cache={addAll:async urls=>{if(failInstall) throw Error('offline'); saved.push(...urls);},match:async (url,options)=>varyOrigin&&!options?.ignoreVary?undefined:({cached:String(url)})};
-  const context={URL,Promise,fetch:async()=>({network:true}),caches:{open:async()=>cache,keys:async()=>['glasstodo:/demo/:old','other-app','glasstodo:/other/:old'],delete:async name=>deleted.push(name)},self:{location:{href:'https://example.test/demo/sw.js'},clients:{claim:async()=>{}},addEventListener:(name,callback)=>handlers[name]=callback}};
+  const cache={
+    addAll:async requests=>{if(failInstall) throw Error('offline'); saved.push(...requests);},
+    match:async (url,options)=>varyOrigin&&!options?.ignoreVary?undefined:({cached:String(url),text:async()=>entry}),
+  };
+  const context={URL,Request,Promise,fetch:async()=>({network:true}),caches:{open:async()=>cache,keys:async()=>['glasstodo:/demo/:old','other-app','glasstodo:/other/:old'],delete:async name=>deleted.push(name)},self:{location:{href:'https://example.test/demo/sw.js'},clients:{claim:async()=>{}},addEventListener:(name,callback)=>handlers[name]=callback}};
   vm.runInNewContext(readFileSync('src/service-worker.js','utf8').replace('__VERSION__','test').replace('__ASSETS__',JSON.stringify(['index.html','assets/app.js'])),context);
   return {handlers,deleted,saved};
 }
@@ -35,9 +38,27 @@ test('安装完整缓存成功才完成，断网失败会拒绝安装；不强�
   for(const failInstall of [false,true]) {
     const w=worker({failInstall}); let done;
     w.handlers.install({waitUntil:value=>done=value});
-    if(failInstall) await assert.rejects(done); else {await done; assert.ok(w.saved.includes('https://example.test/demo/index.html'));}
+    if(failInstall) await assert.rejects(done); else {
+      await done;
+      assert.ok(w.saved.some(request=>request.url==='https://example.test/demo/index.html'));
+      assert.ok(w.saved.every(request=>request.cache==='reload'));
+    }
     assert.equal(w.handlers.message,undefined);
   }
+});
+test('旧首页引用已下线脚本时拒绝新缓存，保留上一个可用版本',async()=>{
+  const w=worker({entry:'<script src="./assets/old.js"></script>'});
+  let done;
+  w.handlers.install({waitUntil:value=>done=value});
+  await assert.rejects(done,/different releases/);
+  assert.deepEqual(w.deleted,['glasstodo:/demo/:test']);
+});
+test('启动失败的重试请求绕过旧首页缓存',()=>{
+  const w=worker();
+  w.handlers.fetch({
+    request:{url:'https://example.test/demo/?gt-retry=123',method:'GET',mode:'navigate'},
+    respondWith:()=>assert.fail('retry must reach the network'),
+  });
 });
 test('激活仅清除同路径旧缓存，断网导航和构建脚本走缓存',async()=>{
   const w=worker();let done;

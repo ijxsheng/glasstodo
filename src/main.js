@@ -19,7 +19,7 @@ import { getReminders, claimReminders, dismissReminder } from './modules/storage
 import { fileAccept, validateAttachments, imagePreviewable, fileSize } from './modules/attachment.js';
 import { normalizeTags, tagKey } from './modules/tag.js';
 import { categories as defaultCategories, priorities, localDate, taskCounts, todayProgress, selectTasks, statuses, taskStatus, isOverdue, escapeHTML as html, weekDates, weekTasks } from './modules/task.js';
-import { getSnapshot, addCategory, saveTask, setStatus, appendProgress, updateProgress, getAttachmentData, deleteTask, restoreTask } from './modules/storage.js';
+import { getSnapshot, addCategory, saveTask, setStatus, appendProgress, updateProgress, getAttachmentData, deleteTask, restoreTask, permanentlyDeleteTask } from './modules/storage.js';
 
 const icons = {
   bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z"/><path d="M10 21h4"/>',
@@ -97,6 +97,19 @@ document.querySelector('#app').innerHTML = ui`
   <dialog id="progress-delete-dialog" aria-labelledby="progress-delete-title"><div class="dialog-heading"><h2 id="progress-delete-title">删除这条进展记录？</h2><button type="button" class="icon-button" data-close aria-label="关闭删除确认">${icon('close')}</button></div><p class="helper">删除后可在“已删除记录”中恢复。</p><p id="progress-delete-preview" class="progress-delete-preview"></p><p id="progress-delete-error" class="dialog-error" role="alert"></p><div class="dialog-actions"><button type="button" class="secondary-button" data-close>取消</button><button type="button" id="confirm-progress-delete" class="danger-button" data-write>确认删除</button></div></dialog>
   <dialog id="image-dialog" aria-labelledby="image-title"><div class="dialog-heading"><h2 id="image-title">图片预览</h2><button type="button" class="icon-button" data-close aria-label="关闭图片预览">${icon('close')}</button></div><p id="image-error" class="dialog-error" role="alert"></p><img id="attachment-image" hidden></dialog>
   <dialog id="trash-dialog" aria-labelledby="trash-title"><div class="dialog-heading"><h2 id="trash-title">最近删除</h2><button class="icon-button" data-close aria-label="关闭最近删除">${icon('close')}</button></div><p class="helper">已删除的任务可在这里恢复。</p><p class="dialog-error" id="trash-error" role="alert"></p><div id="trash-list"></div></dialog>
+  <dialog id="purge-dialog" aria-labelledby="purge-title" aria-describedby="purge-name purge-warning">
+    <div class="dialog-heading">
+      <h2 id="purge-title">彻底删除这个任务？</h2>
+      <button type="button" class="icon-button" data-close aria-label="关闭删除确认">${icon('close')}</button>
+    </div>
+    <p id="purge-name" class="progress-delete-preview"></p>
+    <p id="purge-warning" class="helper">任务及其子任务、附件、进展和提醒记录将被永久删除，无法恢复。</p>
+    <p id="purge-error" class="dialog-error" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" class="secondary-button" data-close autofocus>取消</button>
+      <button type="button" class="danger-button" id="confirm-purge" data-write>确认彻底删除</button>
+    </div>
+  </dialog>
 `;
 
 installDateInputs(document.querySelector('#app'));
@@ -129,6 +142,7 @@ let busy = false;
 let editing = null;
 let selectedId = null;
 let taskToDelete = null;
+let taskToPurge = null;
 let progressTarget = null;
 let loadSequence = 0;
 let channel;
@@ -241,7 +255,14 @@ function renderList(visible, now) {
 }
 function renderTrash() {
   const deleted = tasks.filter(task => task.deletedAt).sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
-  $('#trash-list').innerHTML = deleted.length ? deleted.map(task => ui`<div class="trash-row"><div><strong>${html(task.title)}</strong><p>${html(task.category)} · 删除于 ${html(formatTimestamp(task.deletedAt))}</p></div><button class="secondary-button" data-restore="${html(task.id)}" data-write aria-label="恢复：${html(task.title)}">恢复</button></div>`).join('') : t('<p class="helper trash-empty">没有已删除的任务。</p>');
+  $('#trash-list').innerHTML = deleted.length ? deleted.map(task => ui`
+    <div class="trash-row">
+      <div><strong>${html(task.title)}</strong><p>${html(categoryLabel(task.category))} · 删除于 ${html(formatTimestamp(task.deletedAt))}</p></div>
+      <div class="trash-actions">
+        <button class="secondary-button" data-restore="${html(task.id)}" data-write aria-label="恢复：${html(task.title)}">恢复</button>
+        <button class="danger-button" data-purge="${html(task.id)}" data-write aria-label="彻底删除：${html(task.title)}">删除</button>
+      </div>
+    </div>`).join('') : t('<p class="helper trash-empty">没有已删除的任务。</p>');
 }
 async function reloadTasks() {
   const sequence = ++loadSequence;
@@ -641,9 +662,27 @@ $('#confirm-task-delete').addEventListener('click', () => {
 });
 $('#task-delete-dialog').addEventListener('close', () => { taskToDelete = null; });
 $('#trash-list').addEventListener('click', event => {
-  const button = event.target.closest('[data-restore]');
-  if (!button) return;
-  perform(() => restoreTask(button.dataset.restore), () => notify(t('任务已恢复。')), $('#trash-error'));
+  const button = event.target.closest('[data-restore], [data-purge]');
+  if (!button || busy || !ready) return;
+  if (button.dataset.restore) {
+    return perform(() => restoreTask(button.dataset.restore), () => notify(t('任务已恢复。')), $('#trash-error'));
+  }
+  const task = tasks.find(item => item.id === button.dataset.purge && item.deletedAt);
+  if (!task) return;
+  taskToPurge = { id: task.id, revision: task.revision };
+  $('#purge-name').textContent = task.title;
+  $('#purge-error').textContent = '';
+  $('#trash-error').textContent = '';
+  $('#purge-dialog').showModal();
+});
+$('#purge-dialog').addEventListener('close', () => { taskToPurge = null; });
+$('#confirm-purge').addEventListener('click', () => {
+  const target = taskToPurge;
+  if (!target) return;
+  perform(() => permanentlyDeleteTask(target.id, target.revision), () => {
+    $('#purge-dialog').close();
+    notify(t('任务已彻底删除。'));
+  }, $('#purge-error'));
 });
 channel?.addEventListener('message', () => reloadTasks().catch(() => {}));
 window.addEventListener('focus', () => { if (!busy) reloadTasks().catch(() => {}); });

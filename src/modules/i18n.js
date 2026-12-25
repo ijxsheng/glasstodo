@@ -12,6 +12,12 @@ export function saveLanguage(value, storage = globalThis.localStorage) {
 }
 
 export const translations = {
+  '彻底删除这个任务？': 'Permanently delete this task?',
+  '任务及其子任务、附件、进展和提醒记录将被永久删除，无法恢复。': 'This task, its subtasks, attachments, progress entries and reminders will be permanently deleted. This cannot be undone.',
+  '彻底删除：': 'Permanently delete: ', '确认彻底删除': 'Delete permanently',
+  '任务已彻底删除。': 'Task permanently deleted.',
+  '任务已更改、恢复或删除，请重新查看最近删除。': 'This task has changed, been restored or been deleted. Check Recently deleted again.',
+  '彻底删除失败，请重试。': 'Could not permanently delete the task. Try again.',
   '搜索任务': 'Search tasks', '清空搜索': 'Clear search', '搜索结果': 'Search results',
   '搜索名称、备注、标签或子任务': 'Search names, notes, tags or subtasks',
   '没有匹配的任务': 'No matching tasks',

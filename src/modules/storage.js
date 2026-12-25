@@ -263,6 +263,40 @@ export function restoreTask(id) {
   });
 }
 
+export async function permanentlyDeleteTask(id, expectedRevision) {
+  const db = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(['tasks', 'attachments', 'fileContents', 'reminders'], 'readwrite');
+    const tasks = tx.objectStore('tasks');
+    const attachments = tx.objectStore('attachments');
+    const contents = tx.objectStore('fileContents');
+    const reminders = tx.objectStore('reminders');
+    let failure;
+    tasks.get(id).onsuccess = event => {
+      const task = event.target.result;
+      if (!task?.deletedAt || task.revision !== expectedRevision) {
+        failure = new Error(t('任务已更改、恢复或删除，请重新查看最近删除。'));
+        tx.abort();
+        return;
+      }
+      tasks.delete(id);
+      attachments.index('taskId').getAllKeys(id).onsuccess = event => {
+        for (const key of event.target.result) {
+          attachments.delete(key);
+          contents.delete(key);
+        }
+      };
+      reminders.getAll().onsuccess = event => {
+        for (const reminder of event.target.result) {
+          if (reminder.taskId === id) reminders.delete(reminder.id);
+        }
+      };
+    };
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(failure || tx.error || new Error(t('彻底删除失败，请重试。')));
+  });
+}
+
 // 提醒的认领与已触发标记在同一事务提交，多窗口只会有一个认领成功。
 async function reminderTransaction(action) {
   const db = await openDatabase();

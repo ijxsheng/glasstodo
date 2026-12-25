@@ -87,6 +87,21 @@ export function scheduledOn(task, date) {
   return task.timeMode === 'range' ? task.startDate <= date && task.dueDate >= date : task.dueDate === date;
 }
 
+export function weekDates(anchor, offset = 0) {
+  const day = new Date(`${anchor}T12:00:00`);
+  const sinceMonday = (day.getDay() + 6) % 7;
+  day.setDate(day.getDate() - sinceMonday + offset * 7);
+  return Array.from({ length: 7 }, (_, index) => {
+    if (index) day.setDate(day.getDate() + 1);
+    return localDate(day);
+  });
+}
+
+export function weekTasks(tasks, dates) {
+  return tasks.filter(task => !task.deletedAt && taskStatus(task) !== 'cancel' && dates.includes(task.dueDate))
+    .sort((a, b) => dueTimestamp(a) - dueTimestamp(b));
+}
+
 export function matchesTag(task, tag) {
   return !tag || (task.tags || []).some(value => tagKey(value) === tagKey(tag));
 }

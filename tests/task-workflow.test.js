@@ -1,11 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTask, normalizeTask, statusFields, taskStatus, taskCounts, todayProgress, completedTodayCount, selectTasks, isOverdue, progressEntry } from '../src/modules/task.js';
+import { createTask, normalizeTask, statusFields, taskStatus, taskCounts, todayProgress, completedTodayCount, selectTasks, isOverdue, progressEntry, weekDates, weekTasks } from '../src/modules/task.js';
 import { validateAttachments, imagePreviewable, MAX_FILE_SIZE, MAX_TASK_SIZE } from '../src/modules/attachment.js';
 
 const now = '2026-11-23T08:00:00.000Z';
 const date = '2026-11-23';
 const fields = { title: '学习任务', category: '学习', priority: 'none', dueDate: date, dueTime: '09:00' };
+
+test('周历从周一开始，跨年翻页按本地日历日计算', () => {
+  const week = weekDates('2027-01-03');
+  assert.deepEqual(week, ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03']);
+  assert.equal(weekDates(week[0], 1)[0], '2027-01-04');
+  assert.equal(weekDates('2027-01-04', -1)[0], week[0]);
+});
+
+test('周历按截止时间排序，跨天任务只在结束日出现，保留已完成任务', () => {
+  const task = createTask(fields, 'first', now);
+  const tasks = [
+    { ...task, id: 'all-day', dueTime: '' },
+    { ...task, id: 'range', timeMode: 'range', startDate: date, dueDate: '2026-11-30' },
+    { ...task, id: 'done', status: 'done', dueTime: '08:00' },
+    { ...task, id: 'deleted', deletedAt: now },
+    { ...task, id: 'canceled', status: 'cancel' },
+    { ...task, id: 'undated', dueDate: '' },
+    task,
+  ];
+  assert.deepEqual(weekTasks(tasks, weekDates(date)).map(item => item.id), ['done', 'first', 'all-day']);
+  assert.deepEqual(weekTasks(tasks, weekDates(date, 1)).map(item => item.id), ['range']);
+});
 
 test('五种状态分别计数，Cancel 排除进度，活动状态都能筛选', () => {
   const tasks = ['todo', 'wip', 'pending', 'done', 'cancel'].map(status => createTask({ ...fields, status }, status, now));

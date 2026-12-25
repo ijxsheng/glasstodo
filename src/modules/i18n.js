@@ -12,6 +12,9 @@ export function saveLanguage(value, storage = globalThis.localStorage) {
 }
 
 export const translations = {
+  '任务视图': 'Task view', '列表': 'List', '周历': 'Week',
+  '上周': 'Previous week', '下周': 'Next week', '本周': 'This week',
+  '无任务': 'No tasks',
   '太棒了！完成了今天的全部任务！': 'Great job! You finished all your tasks for today!',
   '关闭': 'Close',
   '安装与离线':'Installation & offline', '安装 GlassTodo':'Install GlassTodo',

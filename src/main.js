@@ -5,6 +5,8 @@ import { setupNotificationOnboarding } from './modules/notification-onboarding.j
 document.documentElement.lang = locale;
 import './style.css';
 import './glass.css';
+import './week.css';
+import { renderWeek } from './modules/week.js';
 import { showDailyCelebration } from './modules/celebration.js';
 import { reminderPickerMarkup, syncReminderPicker, bindReminderPicker } from './modules/reminder-picker.js';
 import { reminderMode, reminderOptions } from './modules/reminder-options.js';
@@ -15,7 +17,7 @@ import { notifyDesktop, sendReminderNotifications } from './modules/notification
 import { getReminders, claimReminders, dismissReminder } from './modules/storage.js';
 import { fileAccept, validateAttachments, imagePreviewable, fileSize } from './modules/attachment.js';
 import { normalizeTags, tagKey } from './modules/tag.js';
-import { categories as defaultCategories, priorities, localDate, inTab, taskCounts, todayProgress, selectTasks, matchesTag, statuses, taskStatus, isOverdue, escapeHTML as html } from './modules/task.js';
+import { categories as defaultCategories, priorities, localDate, inTab, taskCounts, todayProgress, selectTasks, matchesTag, statuses, taskStatus, isOverdue, escapeHTML as html, weekDates, weekTasks } from './modules/task.js';
 import { getSnapshot, addCategory, saveTask, setStatus, appendProgress, updateProgress, getAttachmentData, deleteTask, restoreTask } from './modules/storage.js';
 
 const icons = {
@@ -36,7 +38,7 @@ const categoryLabel = name => defaultCategoryNames.includes(name) ? t(name) : na
 let availableTags = [];
 let draftTags = [];
 let draftSubtasks = [];
-const state = { tab: 'today', category: 'all', filter: 'all', sort: 'due', tag: '', status: '' };
+const state = { tab: 'today', week: null, category: 'all', filter: 'all', sort: 'due', tag: '', status: '' };
 let opacity = 90;
 try { const stored = Number(localStorage.getItem('glasstodo.ui.opacity')); if (stored >= 40 && stored <= 100) opacity = stored; } catch { /* 存储不可用时仍支持当前会话预览。 */ }
 document.querySelector('#app').innerHTML = ui`
@@ -49,9 +51,25 @@ document.querySelector('#app').innerHTML = ui`
         <nav class="category-nav" aria-label="任务类别"><div class="category-heading"><h2>类别</h2><button class="icon-button category-add" id="add-category" data-write disabled aria-label="新增类别" title="新增类别">${icon('plus')}</button></div><div id="category-list" class="category-list"></div></nav>
       </aside>
       <section class="tasks-panel glass" aria-labelledby="list-title">
-        <div class="list-heading"><div><h2 id="list-title">我的待办</h2></div><button class="primary-button" id="add-task" data-write disabled>${icon('plus')}<span>新增任务</span></button></div>
+        <div class="list-heading">
+          <h2 id="list-title">我的待办</h2>
+          <div class="view-switch" role="group" aria-label="任务视图">
+            <button data-view="list" aria-pressed="true">列表</button>
+            <button data-view="week" aria-pressed="false">${icon('calendar')}周历</button>
+          </div>
+          <button class="primary-button" id="add-task" data-write disabled>${icon('plus')}<span>新增任务</span></button>
+        </div>
         <nav class="tabs" aria-label="任务分类">${[['today',t('今天'),t('今日')],['upcoming',t('待办'),t('未来')],['overdue',t('已逾期'),t('已逾期')],['completed',language === 'zh' ? '已完成' : 'Done',t('已完成')],['canceled',language === 'zh' ? '已取消' : 'Cancel',t('已取消')]].map(([key,label,cn]) => ui`<button class="tab ${key === 'today' ? 'active' : ''}" data-tab="${key}" aria-pressed="${key === 'today'}" title="${cn}">${label}<span>0</span></button>`).join('')}</nav>
         <div class="list-toolbar"><p id="list-caption"></p><div class="list-controls"><label><span class="sr-only">状态筛选</span><select id="status-filter"><option value="">全部状态</option>${Object.entries(statuses).map(([value,label]) => ui`<option value="${value}">${label}</option>`).join('')}</select></label><label><span class="sr-only">优先级筛选</span><select id="priority-filter"><option value="all">全部优先级</option><option value="high">高优先级</option><option value="medium">中优先级</option><option value="low">低优先级</option><option value="none">无优先级</option></select></label><label><span class="sr-only">标签筛选</span><select id="tag-filter"><option value="">全部标签</option></select></label><label><span class="sr-only">排序方式</span><select id="sort-order"><option value="due">按截止时间</option><option value="priority">按优先级</option></select></label></div></div>
+        <section id="week-view" aria-label="周历" hidden>
+          <div class="week-nav">
+            <button class="icon-button" data-week="-1" aria-label="上周" title="上周">${icon('arrow')}</button>
+            <h3 id="week-range" aria-live="polite"></h3>
+            <button class="icon-button" data-week="1" aria-label="下周" title="下周">${icon('arrow')}</button>
+            <button class="secondary-button" data-week="0">本周</button>
+          </div>
+          <div id="week-grid"></div>
+        </section>
         <div id="task-list" class="task-list"></div>
         <p class="data-status" id="data-status" role="status">正在读取本地任务…</p>
       </section>
@@ -164,20 +182,32 @@ function render() {
   $('#tag-filter').innerHTML = t('<option value="">全部标签</option>') + availableTags.map(tag => ui`<option value="${html(tag)}">${html(tag)}</option>`).join('');
   $('#tag-filter').value = state.tag;
   $('#tag-suggestions').innerHTML = availableTags.map(tag => ui`<option value="${html(tag)}"></option>`).join('');
-  const categoryTasks = tasks.filter(task => inTab(task, state.tab, date, now) && (state.filter === 'all' || task.priority === state.filter) && matchesTag(task, state.tag) && (!state.status || taskStatus(task) === state.status));
+  const dates = state.week && weekDates(state.week);
+  const categoryTasks = dates ? weekTasks(tasks, dates) : tasks.filter(task =>
+    inTab(task, state.tab, date, now) &&
+    (state.filter === 'all' || task.priority === state.filter) &&
+    matchesTag(task, state.tag) &&
+    (!state.status || taskStatus(task) === state.status)
+  );
   document.querySelectorAll('[data-category]').forEach(button => {
     const category = button.dataset.category;
     button.querySelector('.category-count').textContent = categoryTasks.filter(task => category === 'all' || task.category === category).length;
     button.classList.toggle('active', category === state.category);
     button.setAttribute('aria-pressed', String(category === state.category));
   });
-  const visible = selectTasks(tasks, state, date, now);
-  $('#list-caption').textContent = ui`${state.category === 'all' ? t('全部类别') : categoryLabel(state.category)} · ${taskCount(visible.length)}`;
-  $('#task-list').innerHTML = visible.length ? visible.map(task => {
-    const overdue = isOverdue(task, now);
-    const progress = subtaskProgress(task);
-    return ui`<div class="task-row ${task.completed ? 'is-complete' : ''}" data-task="${html(task.id)}"><select class="task-status status-${task.status}" data-task-status="${html(task.id)}" data-write aria-label="状态：${html(task.title)}">${Object.entries(statuses).map(([value,label]) => ui`<option value="${value}" ${value === task.status ? 'selected' : ''}>${label}</option>`).join('')}</select><button class="task-open" data-detail="${html(task.id)}" aria-label="查看任务：${html(task.title)}"><span class="task-content"><span class="task-title">${html(task.title)}</span><span class="task-meta"><span class="${overdue ? 'overdue' : ''}">${overdue ? t('已逾期 · ') : ''}${html(dueLabel(task))}</span><span class="meta-divider">·</span><span>${html(categoryLabel(task.category))}</span></span>${progress.total ? ui`<span class="subtask-progress"><span class="subtask-progress-track" role="progressbar" aria-label="子任务完成进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progress.percent}" aria-valuetext="${progress.completed}/${progress.total}"><span style="width:${progress.percent}%"></span></span><span class="subtask-progress-label">子任务 ${progress.completed}/${progress.total}</span></span>` : ''}${task.tags?.length ? ui`<span class="task-tags">${task.tags.map(tag => ui`<span class="task-tag">${html(tag)}</span>`).join('')}</span>` : ''}</span><span class="priority-dot ${task.priority}" title="${priorities[task.priority]}"><span class="sr-only">${priorities[task.priority]}</span></span></button></div>`;
-  }).join('') : ui`<div class="empty-state">${icon('calendar')}<h3>${!ready ? t('正在读取任务') : t('暂无任务')}</h3><p>${!ready ? t('请稍候；读取失败时可点击上方重试。') : state.category !== 'all' || state.filter !== 'all' || state.tag || state.status ? t('可切换状态、类别、标签或优先级，或新增任务。') : state.tab === 'overdue' ? t('超过截止时间且仍为 To do / WIP / Pending 的任务会显示在这里。') : state.tab === 'completed' ? t('Done 状态的任务会显示在这里。') : state.tab === 'canceled' ? t('Cancel 状态的任务会显示在这里。') : state.tab === 'today' ? t('今天截止或时间段包含今天的未完成任务会显示在这里。') : t('点击“新增任务”开始添加。')}</p></div>`;
+  const weekly = Boolean(dates);
+  $('.workspace').classList.toggle('weekly', weekly);
+  $('#week-view').hidden = !weekly;
+  for (const selector of ['.tabs', '.list-toolbar', '#task-list']) $(selector).hidden = weekly;
+  document.querySelectorAll('[data-view]').forEach(button => {
+    button.setAttribute('aria-pressed', String(button.dataset.view === (weekly ? 'week' : 'list')));
+  });
+  if (weekly) {
+    const visible = categoryTasks.filter(task => state.category === 'all' || task.category === state.category);
+    renderWeek(dates, visible, now, categoryLabel);
+  } else {
+    renderList(date, now);
+  }
   $('#trash-count').textContent = tasks.filter(task => task.deletedAt).length;
   renderTrash();
   if (detailDialog.open) {
@@ -186,6 +216,15 @@ function render() {
     else { detailDialog.close(); notify(t('任务已在其他窗口删除，可在“最近删除”中查看。')); }
   }
   updateControls();
+}
+function renderList(date, now) {
+  const visible = selectTasks(tasks, state, date, now);
+  $('#list-caption').textContent = ui`${state.category === 'all' ? t('全部类别') : categoryLabel(state.category)} · ${taskCount(visible.length)}`;
+  $('#task-list').innerHTML = visible.length ? visible.map(task => {
+    const overdue = isOverdue(task, now);
+    const progress = subtaskProgress(task);
+    return ui`<div class="task-row ${task.completed ? 'is-complete' : ''}" data-task="${html(task.id)}"><select class="task-status status-${task.status}" data-task-status="${html(task.id)}" data-write aria-label="状态：${html(task.title)}">${Object.entries(statuses).map(([value,label]) => ui`<option value="${value}" ${value === task.status ? 'selected' : ''}>${label}</option>`).join('')}</select><button class="task-open" data-detail="${html(task.id)}" aria-label="查看任务：${html(task.title)}"><span class="task-content"><span class="task-title">${html(task.title)}</span><span class="task-meta"><span class="${overdue ? 'overdue' : ''}">${overdue ? t('已逾期 · ') : ''}${html(dueLabel(task))}</span><span class="meta-divider">·</span><span>${html(categoryLabel(task.category))}</span></span>${progress.total ? ui`<span class="subtask-progress"><span class="subtask-progress-track" role="progressbar" aria-label="子任务完成进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progress.percent}" aria-valuetext="${progress.completed}/${progress.total}"><span style="width:${progress.percent}%"></span></span><span class="subtask-progress-label">子任务 ${progress.completed}/${progress.total}</span></span>` : ''}${task.tags?.length ? ui`<span class="task-tags">${task.tags.map(tag => ui`<span class="task-tag">${html(tag)}</span>`).join('')}</span>` : ''}</span><span class="priority-dot ${task.priority}" title="${priorities[task.priority]}"><span class="sr-only">${priorities[task.priority]}</span></span></button></div>`;
+  }).join('') : ui`<div class="empty-state">${icon('calendar')}<h3>${!ready ? t('正在读取任务') : t('暂无任务')}</h3><p>${!ready ? t('请稍候；读取失败时可点击上方重试。') : state.category !== 'all' || state.filter !== 'all' || state.tag || state.status ? t('可切换状态、类别、标签或优先级，或新增任务。') : state.tab === 'overdue' ? t('超过截止时间且仍为 To do / WIP / Pending 的任务会显示在这里。') : state.tab === 'completed' ? t('Done 状态的任务会显示在这里。') : state.tab === 'canceled' ? t('Cancel 状态的任务会显示在这里。') : state.tab === 'today' ? t('今天截止或时间段包含今天的未完成任务会显示在这里。') : t('点击“新增任务”开始添加。')}</p></div>`;
 }
 function renderTrash() {
   const deleted = tasks.filter(task => task.deletedAt).sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
@@ -417,6 +456,19 @@ $('#category-form').addEventListener('submit', event => {
     $('#category-dialog').close(); state.category = added; render(); notify(t('类别已添加。'));
   }, $('#category-error'));
 });
+$('.view-switch').addEventListener('click', event => {
+  const button = event.target.closest('[data-view]');
+  if (!button) return;
+  state.week = button.dataset.view === 'week' ? state.week || localDate() : null;
+  render();
+});
+$('.week-nav').addEventListener('click', event => {
+  const button = event.target.closest('[data-week]');
+  if (!button) return;
+  const offset = Number(button.dataset.week);
+  state.week = offset ? weekDates(state.week, offset)[0] : localDate();
+  render();
+});
 $('#add-task').addEventListener('click', () => openTask());
 $('#open-settings').addEventListener('click', () => $('#settings-dialog').showModal());
 $('#open-trash').addEventListener('click', () => { $('#settings-dialog').close(); $('#trash-error').textContent = ''; trashDialog.showModal(); });
@@ -450,7 +502,7 @@ $('#add-tag').addEventListener('click', addDraftTag);
 $('#tag-input').addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); addDraftTag(); } });
 $('#draft-tags').addEventListener('click', event => { const button = event.target.closest('[data-remove-tag]'); if (button) { draftTags.splice(Number(button.dataset.removeTag), 1); renderDraftTags(); } });
 $('#task-name').addEventListener('input', event => event.target.setCustomValidity(''));
-$('#task-list').addEventListener('click', event => {
+$('.tasks-panel').addEventListener('click', event => {
   const button = event.target.closest('[data-detail]');
   if (button) openDetail(button.dataset.detail);
 });
@@ -471,7 +523,11 @@ taskForm.addEventListener('submit', event => {
   const wasEditing = Boolean(editing);
   performTaskChange(() => saveTask(fields, editing?.id, editing?.revision, { added: [...draftFiles], removed: [...removedFiles] }, wasEditing ? undefined : [...draftSubtasks]), () => {
     taskDialog.close();
-    if (!wasEditing) {
+    if (!wasEditing && state.week && fields.dueDate && fields.status !== 'cancel') {
+      state.week = fields.dueDate;
+      render();
+    } else if (!wasEditing) {
+      state.week = null;
       // 保存后直接显示新任务，避免新任务被当前筛选隐藏。
       state.tab = fields.status === 'done' ? 'completed' : fields.status === 'cancel' ? 'canceled' : isOverdue(fields) ? 'overdue' : 'upcoming'; state.category = fields.category; state.filter = 'all'; state.tag = ''; state.status = '';
       $('#status-filter').value = '';

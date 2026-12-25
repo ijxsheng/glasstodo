@@ -98,8 +98,30 @@ export function weekDates(anchor, offset = 0) {
 }
 
 export function weekTasks(tasks, dates) {
-  return tasks.filter(task => !task.deletedAt && taskStatus(task) !== 'cancel' && dates.includes(task.dueDate))
+  return tasks.filter(task => !task.deletedAt && taskStatus(task) !== 'cancel' && dates.some(date => scheduledOn(task, date)))
     .sort((a, b) => dueTimestamp(a) - dueTimestamp(b));
+}
+
+export function weekLayout(tasks, dates) {
+  const days = dates.map(() => []);
+  const spans = [];
+  const laneEnds = [];
+  for (const task of tasks) {
+    const first = dates.findIndex(date => scheduledOn(task, date));
+    if (task.timeMode !== 'range' || task.startDate === task.dueDate) {
+      days[first].push(task);
+      continue;
+    }
+    const end = dates.findLastIndex(date => scheduledOn(task, date));
+    spans.push({ task, first, end });
+  }
+  spans.sort((a, b) => a.first - b.first || b.end - a.end);
+  for (const span of spans) {
+    const free = laneEnds.findIndex(end => end < span.first);
+    span.lane = free === -1 ? laneEnds.length : free;
+    laneEnds[span.lane] = span.end;
+  }
+  return { days, spans, lanes: laneEnds.length };
 }
 
 export function matchesTag(task, tag) {

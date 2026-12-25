@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTask, normalizeTask, statusFields, taskStatus, taskCounts, todayProgress, completedTodayCount, selectTasks, isOverdue, progressEntry, weekDates, weekTasks } from '../src/modules/task.js';
+import { createTask, normalizeTask, statusFields, taskStatus, taskCounts, todayProgress, completedTodayCount, selectTasks, isOverdue, progressEntry, weekDates, weekTasks, weekLayout } from '../src/modules/task.js';
 import { validateAttachments, imagePreviewable, MAX_FILE_SIZE, MAX_TASK_SIZE } from '../src/modules/attachment.js';
 
 const now = '2026-11-23T08:00:00.000Z';
@@ -14,7 +14,7 @@ test('周历从周一开始，跨年翻页按本地日历日计算', () => {
   assert.equal(weekDates('2027-01-04', -1)[0], week[0]);
 });
 
-test('周历按截止时间排序，跨天任务只在结束日出现，保留已完成任务', () => {
+test('周历按截止时间排序，跨周任务每周只计一次，保留已完成任务', () => {
   const task = createTask(fields, 'first', now);
   const tasks = [
     { ...task, id: 'all-day', dueTime: '' },
@@ -25,8 +25,27 @@ test('周历按截止时间排序，跨天任务只在结束日出现，保留�
     { ...task, id: 'undated', dueDate: '' },
     task,
   ];
-  assert.deepEqual(weekTasks(tasks, weekDates(date)).map(item => item.id), ['done', 'first', 'all-day']);
+  assert.deepEqual(weekTasks(tasks, weekDates(date)).map(item => item.id), ['done', 'first', 'all-day', 'range']);
   assert.deepEqual(weekTasks(tasks, weekDates(date, 1)).map(item => item.id), ['range']);
+});
+
+test('周历按周边界截取时间段，重叠任务分行，同日时间段保留在当天', () => {
+  const dates = weekDates(date);
+  const range = (id, startDate, dueDate) => ({ id, timeMode: 'range', startDate, dueDate });
+  const tasks = [
+    range('long', '2026-11-20', '2026-12-02'),
+    range('first', dates[1], dates[3]),
+    range('second', dates[4], dates[6]),
+    range('same-day', dates[2], dates[2]),
+  ];
+  const layout = weekLayout(weekTasks(tasks, dates), dates);
+  assert.deepEqual(layout.spans.map(s => [s.task.id, s.first, s.end, s.lane]), [
+    ['long', 0, 6, 0], ['first', 1, 3, 1], ['second', 4, 6, 1],
+  ]);
+  assert.equal(layout.days[2][0].id, 'same-day');
+  const next = weekDates(date, 1);
+  const [continuation] = weekLayout(weekTasks(tasks, next), next).spans;
+  assert.deepEqual([continuation.first, continuation.end], [0, 2]);
 });
 
 test('五种状态分别计数，Cancel 排除进度，活动状态都能筛选', () => {

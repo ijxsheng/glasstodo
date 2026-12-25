@@ -48,8 +48,10 @@ export function renderWeek(dates, tasks, now, categoryLabel) {
     const items = layout.days[index];
     const starting = layout.spans.filter(span => span.first === index);
     const covered = layout.spans.some(span => span.first <= index && index <= span.end);
-    return `<section class="week-day" style="--day:${index + 1}" ${current ? 'aria-current="date"' : ''}>
-      <h4><time datetime="${date}">${weekdayFormat.format(day)} <b>${day.getDate()}</b></time></h4>
+    return `<section class="week-day" data-add-date="${date}" style="--day:${index + 1}" ${current ? 'aria-current="date"' : ''}>
+      <h4><button class="week-add" data-write aria-label="${t('新增任务')} · ${date}">
+        <time datetime="${date}">${weekdayFormat.format(day)} <b>${day.getDate()}</b></time>
+      </button></h4>
       <div class="week-tasks">
         ${starting.map(({ task, lane }) => taskCard(task, now, categoryLabel, lane)).join('')}
         ${items.map(task => taskCard(task, now, categoryLabel)).join('')}

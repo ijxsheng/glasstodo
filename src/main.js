@@ -308,7 +308,7 @@ function addDraftTag() {
     return true;
   } catch (error) { $('#tag-error').textContent = error.message; return false; }
 }
-function openTask(task = null) {
+function openTask(task = null, defaultDate = '') {
   if (!ready || busy) return;
   taskForm.reset();
   existingFiles = attachments.filter(file => file.taskId === task?.id);
@@ -324,11 +324,11 @@ function openTask(task = null) {
   taskForm.elements.title.value = task?.title || '';
   taskForm.elements.note.value = task?.note || '';
   taskForm.elements.status.value = task ? taskStatus(task) : 'todo';
-  taskForm.elements.date.value = task ? task.dueDate : localDate();
+  taskForm.elements.date.value = task ? task.dueDate : defaultDate;
   taskForm.elements.time.value = task?.dueTime || '';
   taskForm.elements.category.value = task?.category || (state.category === 'all' ? (categories.includes('学习') ? '学习' : categories[0]) : state.category);
   taskForm.elements.priority.value = task?.priority || 'none';
-  taskForm.elements.timeMode.value = task ? task.timeMode || (task.dueDate ? 'deadline' : 'none') : 'none';
+  taskForm.elements.timeMode.value = task?.timeMode || (taskForm.elements.date.value ? 'deadline' : 'none');
   taskForm.elements.startDate.value = task?.startDate || '';
   taskForm.elements.startTime.value = task?.startTime || '';
   taskForm.elements.reminderMode.value = task ? reminderMode(task) : 'none';
@@ -504,7 +504,9 @@ $('#draft-tags').addEventListener('click', event => { const button = event.targe
 $('#task-name').addEventListener('input', event => event.target.setCustomValidity(''));
 $('.tasks-panel').addEventListener('click', event => {
   const button = event.target.closest('[data-detail]');
-  if (button) openDetail(button.dataset.detail);
+  if (button) return openDetail(button.dataset.detail);
+  const day = event.target.closest('[data-add-date]');
+  if (day) openTask(null, day.dataset.addDate);
 });
 $('#task-list').addEventListener('change', event => {
   const select = event.target.closest('[data-task-status]');

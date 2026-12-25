@@ -43,6 +43,7 @@
 }
 .week-day {
   display: grid;
+  cursor: pointer;
   grid-template-columns: 72px minmax(0, 1fr);
   align-items: start;
   padding: 9px;
@@ -51,7 +52,9 @@
   border-radius: 14px;
 }
 .week-day[aria-current] { background: #d6e8fa95; border-color: #a9c7e4; }
+.week-day:hover:not(:has(.week-task:hover)) { border-color: #9bbad8; }
 .week-day h4 { margin: 0; font-size: 12px; font-weight: 500; color: var(--muted); }
+.week-add { padding: 0; border: 0; background: transparent; width: 100%; border-radius: 8px; }
 .week-day time { display: flex; align-items: center; gap: 6px; }
 .week-day b {
   display: grid;
@@ -139,8 +142,7 @@
     border-left: 4px solid var(--accent);
   }
   .week-span .week-task:hover { background: #f2f8ff; }
-  .week-span.continues-before .week-task { border-radius: 0 10px 10px 0; border-left-style: dashed; }
-  .week-span.continues-after .week-task { border-top-right-radius: 0; border-bottom-right-radius: 0; border-right: 3px dashed var(--accent); }
+  .week-span.continues-before .week-task { border-left: 1px solid #a6c8e5; }
   .week-day time { flex-direction: column; gap: 3px; padding: 6px 0 12px; }
   .week-empty { text-align: center; }
   .week-task { padding: 9px; }

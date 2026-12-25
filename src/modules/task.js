@@ -128,6 +128,13 @@ export function matchesTag(task, tag) {
   return !tag || (task.tags || []).some(value => tagKey(value) === tagKey(tag));
 }
 
+function matchesSearch(task, query) {
+  if (task.deletedAt) return false;
+  const matches = text => tagKey(text || '').includes(query);
+  return matches(task.title) || matches(task.note) || (task.tags || []).some(matches)
+    || (task.subtasks || []).some(child => !child.deletedAt && matches(child.title));
+}
+
 export function taskCounts(tasks, date = localDate(), now = new Date()) {
   return Object.fromEntries(['today', 'upcoming', 'overdue', 'completed', 'canceled'].map(tab => [tab, tasks.filter(task => inTab(task, tab, date, now)).length]));
 }
@@ -149,11 +156,15 @@ export function completedTodayCount(before, after, id, date = localDate()) {
 
 export function selectTasks(tasks, state, date = localDate(), now = new Date()) {
   const order = { high: 0, medium: 1, low: 2, none: 3 };
-  return tasks.filter(task => inTab(task, state.tab, date, now))
-    .filter(task => state.filter === 'all' || task.priority === state.filter)
+  const query = tagKey((state.query || '').trim());
+  const candidates = query ? tasks.filter(task => matchesSearch(task, query)) : tasks.filter(task =>
+    inTab(task, state.tab, date, now) &&
+    (state.filter === 'all' || task.priority === state.filter) &&
+    matchesTag(task, state.tag) &&
+    (!state.status || taskStatus(task) === state.status)
+  );
+  return candidates
     .filter(task => state.category === 'all' || task.category === state.category)
-    .filter(task => matchesTag(task, state.tag))
-    .filter(task => !state.status || taskStatus(task) === state.status)
     .sort((a, b) => (state.sort === 'priority' ? order[a.priority] - order[b.priority] : 0)
       || (dueTimestamp(a) - dueTimestamp(b) || 0)
       || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));

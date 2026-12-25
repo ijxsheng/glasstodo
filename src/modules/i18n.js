@@ -12,6 +12,10 @@ export function saveLanguage(value, storage = globalThis.localStorage) {
 }
 
 export const translations = {
+  '搜索任务': 'Search tasks', '清空搜索': 'Clear search', '搜索结果': 'Search results',
+  '搜索名称、备注、标签或子任务': 'Search names, notes, tags or subtasks',
+  '没有匹配的任务': 'No matching tasks',
+  '换个关键词或选择全部类别。': 'Try another keyword or select All categories.',
   '任务视图': 'Task view', '列表': 'List', '周历': 'Week',
   '上周': 'Previous week', '下周': 'Next week', '本周': 'This week',
   '无任务': 'No tasks',

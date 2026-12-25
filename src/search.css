@@ -1,0 +1,50 @@
+.task-search {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 20px;
+  padding: 0 10px 0 14px;
+  color: var(--muted);
+  background: #ffffff85;
+  border: 1px solid #ffffffd9;
+  border-radius: 14px;
+  box-shadow: inset 0 1px 3px #4f759b0d;
+}
+.task-search:focus-within {
+  background: #ffffffc9;
+  border-color: #85a9cd;
+  box-shadow: 0 0 0 3px #83abd629;
+}
+.task-search > svg { width: 19px; height: 19px; flex-shrink: 0; }
+.task-search input {
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 14px;
+  outline: none;
+}
+.task-search input::placeholder { color: var(--muted); }
+.task-search input::-webkit-search-cancel-button { display: none; }
+#clear-search {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 10px;
+}
+#clear-search:hover { background: #d6e4f580; }
+#clear-search svg { width: 17px; height: 17px; }
+#search-results { margin: 16px 0 6px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.tasks-panel .tabs { margin-top: 16px; }
+@media (max-width: 530px) {
+  .task-search { margin-top: 12px; }
+  .task-search input { font-size: 16px; }
+  .task-search input::placeholder { font-size: 13px; }
+}

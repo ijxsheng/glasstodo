@@ -5,6 +5,7 @@ import { setupNotificationOnboarding } from './modules/notification-onboarding.j
 document.documentElement.lang = locale;
 import './style.css';
 import './glass.css';
+import './search.css';
 import './week.css';
 import { renderWeek } from './modules/week.js';
 import { showDailyCelebration } from './modules/celebration.js';
@@ -17,12 +18,13 @@ import { notifyDesktop, sendReminderNotifications } from './modules/notification
 import { getReminders, claimReminders, dismissReminder } from './modules/storage.js';
 import { fileAccept, validateAttachments, imagePreviewable, fileSize } from './modules/attachment.js';
 import { normalizeTags, tagKey } from './modules/tag.js';
-import { categories as defaultCategories, priorities, localDate, inTab, taskCounts, todayProgress, selectTasks, matchesTag, statuses, taskStatus, isOverdue, escapeHTML as html, weekDates, weekTasks } from './modules/task.js';
+import { categories as defaultCategories, priorities, localDate, taskCounts, todayProgress, selectTasks, statuses, taskStatus, isOverdue, escapeHTML as html, weekDates, weekTasks } from './modules/task.js';
 import { getSnapshot, addCategory, saveTask, setStatus, appendProgress, updateProgress, getAttachmentData, deleteTask, restoreTask } from './modules/storage.js';
 
 const icons = {
   bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z"/><path d="M10 21h4"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/>',
   settings: '<path d="m9 4 1-2h4l1 2 2 1 2-.2 2 3-1 2v3l1 2-2 3-2-.2-2 1-1 2h-4l-1-2-2-1-2 .2-2-3 1-2v-3l-1-2 2-3 2 .2Z"/><circle cx="12" cy="11.5" r="3"/>',
   check: '<path d="m5 12 4 4L19 6"/>',
   arrow: '<path d="M5 12h14m-5-5 5 5-5 5"/>',
@@ -38,7 +40,7 @@ const categoryLabel = name => defaultCategoryNames.includes(name) ? t(name) : na
 let availableTags = [];
 let draftTags = [];
 let draftSubtasks = [];
-const state = { tab: 'today', week: null, category: 'all', filter: 'all', sort: 'due', tag: '', status: '' };
+const state = { tab: 'today', week: null, category: 'all', filter: 'all', sort: 'due', tag: '', status: '', query: '' };
 let opacity = 90;
 try { const stored = Number(localStorage.getItem('glasstodo.ui.opacity')); if (stored >= 40 && stored <= 100) opacity = stored; } catch { /* 存储不可用时仍支持当前会话预览。 */ }
 document.querySelector('#app').innerHTML = ui`
@@ -59,6 +61,12 @@ document.querySelector('#app').innerHTML = ui`
           </div>
           <button class="primary-button" id="add-task" data-write disabled>${icon('plus')}<span>新增任务</span></button>
         </div>
+        <div class="task-search" role="search">
+          ${icon('search')}
+          <input type="search" id="task-search" aria-label="搜索任务" placeholder="搜索名称、备注、标签或子任务" autocomplete="off">
+          <button id="clear-search" aria-label="清空搜索" title="清空搜索" hidden>${icon('close')}</button>
+        </div>
+        <p id="search-results" role="status" hidden></p>
         <nav class="tabs" aria-label="任务分类">${[['today',t('今天'),t('今日')],['upcoming',t('待办'),t('未来')],['overdue',t('已逾期'),t('已逾期')],['completed',language === 'zh' ? '已完成' : 'Done',t('已完成')],['canceled',language === 'zh' ? '已取消' : 'Cancel',t('已取消')]].map(([key,label,cn]) => ui`<button class="tab ${key === 'today' ? 'active' : ''}" data-tab="${key}" aria-pressed="${key === 'today'}" title="${cn}">${label}<span>0</span></button>`).join('')}</nav>
         <div class="list-toolbar"><p id="list-caption"></p><div class="list-controls"><label><span class="sr-only">状态筛选</span><select id="status-filter"><option value="">全部状态</option>${Object.entries(statuses).map(([value,label]) => ui`<option value="${value}">${label}</option>`).join('')}</select></label><label><span class="sr-only">优先级筛选</span><select id="priority-filter"><option value="all">全部优先级</option><option value="high">高优先级</option><option value="medium">中优先级</option><option value="low">低优先级</option><option value="none">无优先级</option></select></label><label><span class="sr-only">标签筛选</span><select id="tag-filter"><option value="">全部标签</option></select></label><label><span class="sr-only">排序方式</span><select id="sort-order"><option value="due">按截止时间</option><option value="priority">按优先级</option></select></label></div></div>
         <section id="week-view" aria-label="周历" hidden>
@@ -182,13 +190,8 @@ function render() {
   $('#tag-filter').innerHTML = t('<option value="">全部标签</option>') + availableTags.map(tag => ui`<option value="${html(tag)}">${html(tag)}</option>`).join('');
   $('#tag-filter').value = state.tag;
   $('#tag-suggestions').innerHTML = availableTags.map(tag => ui`<option value="${html(tag)}"></option>`).join('');
-  const dates = state.week && weekDates(state.week);
-  const categoryTasks = dates ? weekTasks(tasks, dates) : tasks.filter(task =>
-    inTab(task, state.tab, date, now) &&
-    (state.filter === 'all' || task.priority === state.filter) &&
-    matchesTag(task, state.tag) &&
-    (!state.status || taskStatus(task) === state.status)
-  );
+  const dates = !state.query && state.week && weekDates(state.week);
+  const categoryTasks = dates ? weekTasks(tasks, dates) : selectTasks(tasks, { ...state, category: 'all' }, date, now);
   document.querySelectorAll('[data-category]').forEach(button => {
     const category = button.dataset.category;
     button.querySelector('.category-count').textContent = categoryTasks.filter(task => category === 'all' || task.category === category).length;
@@ -198,15 +201,18 @@ function render() {
   const weekly = Boolean(dates);
   $('.workspace').classList.toggle('weekly', weekly);
   $('#week-view').hidden = !weekly;
-  for (const selector of ['.tabs', '.list-toolbar', '#task-list']) $(selector).hidden = weekly;
+  for (const selector of ['.tabs', '.list-toolbar']) $(selector).hidden = weekly || Boolean(state.query);
+  $('#task-list').hidden = weekly;
+  $('#search-results').hidden = !state.query;
+  $('#clear-search').hidden = !$('#task-search').value;
   document.querySelectorAll('[data-view]').forEach(button => {
     button.setAttribute('aria-pressed', String(button.dataset.view === (weekly ? 'week' : 'list')));
   });
+  const visible = categoryTasks.filter(task => state.category === 'all' || task.category === state.category);
   if (weekly) {
-    const visible = categoryTasks.filter(task => state.category === 'all' || task.category === state.category);
     renderWeek(dates, visible, now, categoryLabel);
   } else {
-    renderList(date, now);
+    renderList(visible, now);
   }
   $('#trash-count').textContent = tasks.filter(task => task.deletedAt).length;
   renderTrash();
@@ -217,9 +223,16 @@ function render() {
   }
   updateControls();
 }
-function renderList(date, now) {
-  const visible = selectTasks(tasks, state, date, now);
-  $('#list-caption').textContent = ui`${state.category === 'all' ? t('全部类别') : categoryLabel(state.category)} · ${taskCount(visible.length)}`;
+function renderList(visible, now) {
+  const caption = ui`${state.category === 'all' ? t('全部类别') : categoryLabel(state.category)} · ${taskCount(visible.length)}`;
+  $('#list-caption').textContent = caption;
+  if (state.query) {
+    $('#search-results').textContent = ui`搜索结果 · ${caption}`;
+    if (!visible.length && ready) {
+      $('#task-list').innerHTML = ui`<div class="empty-state">${icon('search')}<h3>没有匹配的任务</h3><p>换个关键词或选择全部类别。</p></div>`;
+      return;
+    }
+  }
   $('#task-list').innerHTML = visible.length ? visible.map(task => {
     const overdue = isOverdue(task, now);
     const progress = subtaskProgress(task);
@@ -456,9 +469,23 @@ $('#category-form').addEventListener('submit', event => {
     $('#category-dialog').close(); state.category = added; render(); notify(t('类别已添加。'));
   }, $('#category-error'));
 });
+function clearSearch() {
+  $('#task-search').value = '';
+  state.query = '';
+}
+$('#task-search').addEventListener('input', event => {
+  state.query = event.target.value.trim();
+  render();
+});
+$('#clear-search').addEventListener('click', () => {
+  clearSearch();
+  render();
+  $('#task-search').focus();
+});
 $('.view-switch').addEventListener('click', event => {
   const button = event.target.closest('[data-view]');
   if (!button) return;
+  clearSearch();
   state.week = button.dataset.view === 'week' ? state.week || localDate() : null;
   render();
 });
@@ -525,6 +552,7 @@ taskForm.addEventListener('submit', event => {
   const wasEditing = Boolean(editing);
   performTaskChange(() => saveTask(fields, editing?.id, editing?.revision, { added: [...draftFiles], removed: [...removedFiles] }, wasEditing ? undefined : [...draftSubtasks]), () => {
     taskDialog.close();
+    if (!wasEditing) clearSearch();
     if (!wasEditing && state.week && fields.dueDate && fields.status !== 'cancel') {
       state.week = fields.dueDate;
       render();

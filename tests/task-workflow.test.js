@@ -7,6 +7,23 @@ const now = '2026-11-23T08:00:00.000Z';
 const date = '2026-11-23';
 const fields = { title: '学习任务', category: '学习', priority: 'none', dueDate: date, dueTime: '09:00' };
 
+test('搜索跨状态匹配标题、备注、标签和子任务，保留类别筛选并排除已删除内容', () => {
+  const base = createTask(fields, 'base', now);
+  const tasks = [
+    { ...base, id: 'title', title: 'ＡＢＣ 课程', status: 'done' },
+    { ...base, id: 'note', note: 'abc 项目', status: 'cancel' },
+    { ...base, id: 'tag', tags: ['Abc'], dueDate: '' },
+    { ...base, id: 'child', subtasks: [{ title: 'ABC 资料' }] },
+    { ...base, id: 'deleted', title: 'abc', deletedAt: now },
+    { ...base, id: 'removed-child', subtasks: [{ title: 'abc', deletedAt: now }] },
+    { ...base, id: 'other', title: 'abc', category: '工作' },
+  ];
+  const state = { tab: 'today', category: '学习', filter: 'high', status: 'todo', query: '  aBc  ' };
+  assert.deepEqual(selectTasks(tasks, state, date).map(task => task.id), ['child', 'note', 'title', 'tag']);
+  assert.deepEqual(selectTasks(tasks, { ...state, query: '资料' }, date).map(task => task.id), ['child']);
+  assert.deepEqual(selectTasks(tasks, { ...state, query: ' ' }, date), []);
+});
+
 test('周历从周一开始，跨年翻页按本地日历日计算', () => {
   const week = weekDates('2027-01-03');
   assert.deepEqual(week, ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03']);

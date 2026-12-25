@@ -101,6 +101,15 @@ export function todayProgress(tasks, date = localDate()) {
   return { total: today.length, completed, remaining: today.length - completed, percent: today.length ? Math.round(completed / today.length * 100) : 0 };
 }
 
+export function completedTodayCount(before, after, id, date = localDate()) {
+  const previous = before.find(task => task.id === id);
+  const current = after.find(task => task.id === id);
+  if (!previous || !inTab(previous, 'today', date)) return 0;
+  if (!current || !inTab(current, 'completed') || !scheduledOn(current, date)) return 0;
+  const { total, remaining } = todayProgress(after, date);
+  return remaining === 0 ? total : 0;
+}
+
 export function selectTasks(tasks, state, date = localDate(), now = new Date()) {
   const order = { high: 0, medium: 1, low: 2, none: 3 };
   return tasks.filter(task => inTab(task, state.tab, date, now))

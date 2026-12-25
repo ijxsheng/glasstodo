@@ -1,0 +1,67 @@
+#celebration {
+  width: min(360px, calc(100% - 28px));
+  padding: 16px 18px 28px;
+  text-align: center;
+  border: 1px solid #fff;
+  border-radius: 24px;
+  background: linear-gradient(135deg, #fff, #eef6ff);
+  box-shadow: 0 24px 64px -20px #314d7a66;
+  color: #263b51;
+  max-height: calc(100svh - 32px);
+}
+#celebration::backdrop { background: #314b6b33; backdrop-filter: blur(8px); }
+#celebration h2 {
+  margin: 0;
+  font-size: clamp(18px, 5vw, 21px);
+  line-height: 1.5;
+  font-weight: 650;
+  text-wrap: balance;
+}
+#celebration-message { margin: 8px 0 22px; color: #536981; font-size: 14px; line-height: 1.6; }
+#celebration button { min-width: 120px; min-height: 42px; font-size: 14px; }
+#widget ~ #celebration button {
+  border-radius: 12px;
+  color: white;
+  background: linear-gradient(135deg, #7197bb, #56739d);
+}
+.celebration-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 132px;
+  margin-bottom: 8px;
+  background: radial-gradient(ellipse 95px 66px, #d8edff, transparent);
+}
+.celebration-art span {
+  z-index: 1;
+  font-size: 64px;
+  line-height: 1;
+  animation: celebration-pop .65s ease-out;
+}
+.celebration-art i {
+  position: absolute;
+  width: 6px;
+  height: 10px;
+  border-radius: 2px;
+  background: #6ea8d9;
+  opacity: 0;
+  animation: celebration-burst 1.35s ease-out both;
+}
+.celebration-art i:nth-of-type(2n) { background: #f4b74e; animation-delay: .1s; }
+.celebration-art i:nth-of-type(3n) { background: #ef8e9e; border-radius: 50%; height: 6px; }
+.celebration-art i:nth-of-type(4n) { background: #62c4ad; animation-duration: 1.6s; }
+@keyframes celebration-pop {
+  0% { transform: scale(.55) rotate(-18deg); }
+  50% { transform: scale(1.2) rotate(9deg); }
+  75% { transform: scale(.96) rotate(-4deg); }
+  100% { transform: none; }
+}
+@keyframes celebration-burst {
+  0% { opacity: 0; transform: rotate(var(--angle)) translateY(-15px) scale(.5); }
+  22% { opacity: 1; }
+  60% { opacity: 1; transform: rotate(var(--angle)) translateY(-61px) rotate(120deg) scaleX(1.65); }
+  100% { opacity: 0; transform: translateY(18px) rotate(var(--angle)) translateY(-74px) rotate(240deg) scaleX(1.65); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .celebration-art span, .celebration-art i { animation: none; }
+}

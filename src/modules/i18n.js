@@ -12,6 +12,8 @@ export function saveLanguage(value, storage = globalThis.localStorage) {
 }
 
 export const translations = {
+  '太棒了！完成了今天的全部任务！': 'Great job! You finished all your tasks for today!',
+  '关闭': 'Close',
   '安装与离线':'Installation & offline', '安装 GlassTodo':'Install GlassTodo',
   '可在浏览器菜单中查找“安装应用”或“添加到主屏幕”。首次联网加载并准备好离线资源后，可离线管理任务。关闭应用后无法保证准时提醒。':'Look for Install app or Add to Home Screen in your browser menu. After the first online visit prepares offline resources, you can manage tasks offline. Reminders are not guaranteed when the app is closed.',
   '请通过浏览器菜单安装应用。':'Use your browser menu to install the app.',

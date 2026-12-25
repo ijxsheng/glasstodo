@@ -5,6 +5,7 @@ import { setupNotificationOnboarding } from './modules/notification-onboarding.j
 document.documentElement.lang = locale;
 import './style.css';
 import './glass.css';
+import { showDailyCelebration } from './modules/celebration.js';
 import { reminderPickerMarkup, syncReminderPicker, bindReminderPicker } from './modules/reminder-picker.js';
 import { reminderMode, reminderOptions } from './modules/reminder-options.js';
 import { changeSubtask, subtaskProgress } from './modules/subtask.js';
@@ -219,16 +220,23 @@ async function perform(action, onSuccess, errorTarget) {
   if (errorTarget) errorTarget.textContent = '';
   let committed = false;
   try {
-    await action();
+    const result = await action();
     committed = true;
     channel?.postMessage('changed');
     await reloadTasks();
-    onSuccess();
+    onSuccess(result);
   } catch (error) {
     const message = committed ? t('操作已保存，但列表读取失败。请重试读取本地数据。') : errorText(error);
     if (errorTarget) errorTarget.textContent = message;
     notify(message, committed || !ready);
   } finally { busy = false; updateControls(); checkReminders(); }
+}
+function performTaskChange(action, onSuccess, errorTarget) {
+  const before = tasks;
+  return perform(action, saved => {
+    onSuccess();
+    showDailyCelebration(before, tasks, saved.id);
+  }, errorTarget);
 }
 function syncTimeField() {
   const range = taskForm.elements.timeMode.value === 'range';
@@ -452,7 +460,7 @@ $('#task-list').addEventListener('change', event => {
   const id = select.dataset.taskStatus;
   const status = select.value;
   select.value = taskStatus(tasks.find(task => task.id === id));
-  perform(() => setStatus(id, status), () => { notify(ui`状态已更新为 ${statuses[status]}。`); }, null);
+  performTaskChange(() => setStatus(id, status), () => notify(ui`状态已更新为 ${statuses[status]}。`), null);
 });
 taskForm.addEventListener('submit', event => {
   event.preventDefault();
@@ -461,7 +469,7 @@ taskForm.addEventListener('submit', event => {
   if (!addDraftTag()) return;
   const fields = { reminderMode: taskForm.elements.reminderMode.value, reminderDate: taskForm.elements.reminderDate.value, reminderTime: taskForm.elements.reminderTime.value, status: taskForm.elements.status.value, timeMode: taskForm.elements.timeMode.value, startDate: taskForm.elements.startDate.value, startTime: taskForm.elements.startTime.value, tags: [...draftTags], title: title.value, note: taskForm.elements.note.value, dueDate: taskForm.elements.date.value, dueTime: taskForm.elements.time.value, category: taskForm.elements.category.value, priority: taskForm.elements.priority.value };
   const wasEditing = Boolean(editing);
-  perform(() => saveTask(fields, editing?.id, editing?.revision, { added: [...draftFiles], removed: [...removedFiles] }, wasEditing ? undefined : [...draftSubtasks]), () => {
+  performTaskChange(() => saveTask(fields, editing?.id, editing?.revision, { added: [...draftFiles], removed: [...removedFiles] }, wasEditing ? undefined : [...draftSubtasks]), () => {
     taskDialog.close();
     if (!wasEditing) {
       // 保存后直接显示新任务，避免新任务被当前筛选隐藏。
@@ -481,7 +489,7 @@ $('#detail-status').addEventListener('change', event => {
   const id = selectedId;
   const status = event.target.value;
   event.target.value = taskStatus(tasks.find(task => task.id === id));
-  perform(() => setStatus(id, status), () => notify(ui`状态已更新为 ${statuses[status]}。`), $('#detail-error'));
+  performTaskChange(() => setStatus(id, status), () => notify(ui`状态已更新为 ${statuses[status]}。`), $('#detail-error'));
 });
 $('#progress-list').addEventListener('click', event => {
   const edit = event.target.closest('[data-edit-progress]');
